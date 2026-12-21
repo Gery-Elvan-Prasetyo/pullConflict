@@ -1,0 +1,20 @@
+[[feeds]]
+name = "Hacker News"
+url = "https://hnrss.org/frontpage"
+category = "Tech Community"
+enabled = true
+priority = 3
+
+[[feeds]]
+name = "GitHub Blog"
+url = "https://github.blog/feed/"
+category = "Open Source"
+enabled = true
+priority = 2
+
+[[feeds]]
+name = "DEV Community"
+url = "https://dev.to/feed"
+category = "Programming"
+enabled = true
+priority = 1

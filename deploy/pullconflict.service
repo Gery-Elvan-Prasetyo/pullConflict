@@ -1,0 +1,22 @@
+[Unit]
+Description=pullConflict developer news Discord bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pullconflict
+Group=pullconflict
+WorkingDirectory=/opt/pullconflict
+ExecStart=/opt/pullconflict/pullconflict
+Restart=on-failure
+RestartSec=5
+EnvironmentFile=/opt/pullconflict/.env
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/pullconflict/data
+
+[Install]
+WantedBy=multi-user.target
