@@ -11,7 +11,7 @@ Discord bot that collects RSS/Atom feeds and posts developer news in Indonesian 
 ![Tokio](https://img.shields.io/badge/Async-Tokio-000000)
 ![Status](https://img.shields.io/badge/status-active-success)
 
-Single binary. Fetch, dedupe, store, publish, retry
+Single binary. Fetch, dedupe, store, publish, retry.
 
 ## What it does
 
