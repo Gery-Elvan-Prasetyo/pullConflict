@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{Row, SqlitePool};
 
 use crate::error::{AppError, AppResult};
+use crate::i18n::Locale;
 use crate::news::model::Article;
 use crate::sources::FeedSource;
 
@@ -461,6 +462,34 @@ pub async fn upsert_guild_settings(
         .execute(pool)
         .await?;
     }
+
+    Ok(())
+}
+
+pub async fn guild_locale(pool: &SqlitePool, guild_id: &str) -> AppResult<Locale> {
+    let row = sqlx::query("SELECT locale FROM guild_settings WHERE guild_id = ?")
+        .bind(guild_id)
+        .fetch_optional(pool)
+        .await?;
+    let code: Option<String> = match row {
+        Some(row) => row.try_get("locale").ok(),
+        None => None,
+    };
+    Ok(code.as_deref().map(Locale::from_code).unwrap_or(Locale::Id))
+}
+
+pub async fn set_guild_locale(pool: &SqlitePool, guild_id: &str, locale: Locale) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO guild_settings (guild_id, locale, created_at, updated_at)
+         VALUES (?, ?, datetime('now'), datetime('now'))
+         ON CONFLICT(guild_id) DO UPDATE SET
+           locale = excluded.locale,
+           updated_at = datetime('now')",
+    )
+    .bind(guild_id)
+    .bind(locale.code())
+    .execute(pool)
+    .await?;
 
     Ok(())
 }

@@ -6,21 +6,25 @@ use serenity::all::{
 };
 
 use crate::app::AppState;
+use crate::bot::commands::locale_for_guild;
 use crate::database::repositories::upsert_guild_settings;
 use crate::error::AppError;
+use crate::i18n::texts;
 
 pub async fn execute(
     ctx: &Context,
     command: &CommandInteraction,
     state: &Arc<AppState>,
 ) -> serenity::Result<()> {
+    let locale = locale_for_guild(&state.pool, command.guild_id).await;
+    let text = texts(locale);
     if !is_admin(command) {
         return command
             .create_response(
                 &ctx.http,
                 CreateInteractionResponse::Message(
                     CreateInteractionResponseMessage::new()
-                        .content("Perintah ini hanya untuk administrator.")
+                        .content(text.admin_only)
                         .ephemeral(true),
                 ),
             )
@@ -33,7 +37,7 @@ pub async fn execute(
                 &ctx.http,
                 CreateInteractionResponse::Message(
                     CreateInteractionResponseMessage::new()
-                        .content("Perintah ini hanya bisa dipakai di server Discord.")
+                        .content(text.guild_only)
                         .ephemeral(true),
                 ),
             )
@@ -46,15 +50,25 @@ pub async fn execute(
     let result: Result<(), AppError> =
         upsert_guild_settings(&state.pool, &guild_id.to_string(), max_age, max_posts).await;
 
-    let text = match result {
+    let content = match result {
         Ok(()) => {
             let max_age_display = max_age.unwrap_or(state.config.max_article_age_hours);
             let max_posts_display = max_posts.unwrap_or(state.config.max_posts_per_cycle as i64);
             format!(
-                "**Pengaturan server**\nUmur artikel maksimal: {max_age_display} jam\nMaksimal berita per siklus: {max_posts_display}\nKirim otomatis: aktif\n\nAtur: /settings max_article_age_hours:<angka> max_posts_per_cycle:<angka>"
+                "{}\n{}: {} {}\n{}: {}\n{}\n{}: {}\n\n{}",
+                text.settings_title,
+                text.settings_max_age,
+                max_age_display,
+                text.hours_unit,
+                text.settings_max_posts,
+                max_posts_display,
+                text.settings_auto_send,
+                text.settings_language,
+                locale.display_name(),
+                text.settings_hint
             )
         }
-        Err(error) => format!("Pengaturan gagal disimpan: {error}"),
+        Err(error) => format!("{}: {error}", text.settings_failed),
     };
 
     command
@@ -62,7 +76,7 @@ pub async fn execute(
             &ctx.http,
             CreateInteractionResponse::Message(
                 CreateInteractionResponseMessage::new()
-                    .content(text)
+                    .content(content)
                     .ephemeral(true),
             ),
         )

@@ -2,7 +2,7 @@
 
 > Developer news, pulled into Discord.
 
-Discord bot that collects RSS/Atom feeds and posts Indonesian-language developer news to your server.
+Discord bot that collects RSS/Atom feeds and posts developer news in Indonesian or English to your server.
 
 ![Rust](https://img.shields.io/badge/Rust-2024-orange?logo=rust&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
@@ -18,7 +18,7 @@ Single binary. Fetch, dedupe, store, publish, retry.
 - **Collect** — pulls from RSS/Atom feeds you configure
 - **Dedupe** — canonical URL / source GUID, no repeats
 - **Store** — articles + delivery state in SQLite
-- **Publish** — Indonesian-language Discord embeds, only after Discord confirms
+- **Publish** — Indonesian/English Discord embeds, only after Discord confirms
 - **Retry** — failed sends stay retryable
 - **Schedule** — runs on interval, or on demand with `/news`
 
@@ -80,8 +80,11 @@ In Discord:
 | `/unsubscribe` | Unsubscribe current channel | Admin |
 | `/categories` | List feed categories | Everyone |
 | `/settings [max_article_age_hours] [max_posts_per_cycle]` | View/update guild settings | Admin |
+| `/language [language]` | View or change server language (`id` / `en`) | Admin |
 
 Admin = `Administrator` or `Manage Server`.
+
+Default language is Indonesian (`id`); `/language` switches the server to English (`en`) for command replies and embeds.
 
 ## Configuration
 

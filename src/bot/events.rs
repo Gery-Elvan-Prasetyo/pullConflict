@@ -22,11 +22,12 @@ impl Handler {
             "news" => commands::news::execute(ctx, &command, &self.state).await,
             "latest" => commands::latest::execute(ctx, &command, &self.state.pool).await,
             "status" => commands::status::execute(ctx, &command, &self.state).await,
-            "help" => commands::help::execute(ctx, &command).await,
+            "help" => commands::help::execute(ctx, &command, &self.state.pool).await,
             "categories" => commands::categories::execute(ctx, &command, &self.state.pool).await,
             "subscribe" => commands::subscribe::execute(ctx, &command, &self.state).await,
             "unsubscribe" => commands::unsubscribe::execute(ctx, &command, &self.state).await,
             "settings" => commands::settings::execute(ctx, &command, &self.state).await,
+            "language" => commands::language::execute(ctx, &command, &self.state).await,
             _ => Ok(()),
         };
 

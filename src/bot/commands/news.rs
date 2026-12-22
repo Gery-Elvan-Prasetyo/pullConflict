@@ -6,6 +6,8 @@ use serenity::all::{
 };
 
 use crate::app::AppState;
+use crate::bot::commands::locale_for_guild;
+use crate::i18n::{fill, texts};
 use crate::scheduler::worker::{Trigger, run_cycle};
 
 pub async fn execute(
@@ -13,13 +15,15 @@ pub async fn execute(
     command: &CommandInteraction,
     state: &Arc<AppState>,
 ) -> serenity::Result<()> {
+    let locale = locale_for_guild(&state.pool, command.guild_id).await;
+    let text = texts(locale);
     if !is_admin(command) {
         return command
             .create_response(
                 &ctx.http,
                 CreateInteractionResponse::Message(
                     CreateInteractionResponseMessage::new()
-                        .content("Perintah ini hanya untuk administrator.")
+                        .content(text.admin_only)
                         .ephemeral(true),
                 ),
             )
@@ -30,23 +34,23 @@ pub async fn execute(
         Ok(report) => command
             .edit_response(
                 &ctx.http,
-                serenity::builder::EditInteractionResponse::new().content(format!(
-                    "Collection selesai. {} artikel baru, {} berhasil dikirim.",
-                    report.inserted, report.published
+                serenity::builder::EditInteractionResponse::new().content(fill(
+                    text.cycle_done,
+                    &[report.inserted.to_string(), report.published.to_string()],
                 )),
             )
             .await
             .map(|_| ()),
         Err(error) => {
-            let text = if error.to_string().contains("masih berjalan") {
-                "Collection lain sedang berjalan. Coba lagi beberapa saat.".to_string()
+            let response = if error.to_string().contains("masih berjalan") {
+                text.cycle_running.to_string()
             } else {
-                format!("Collection gagal: {error}")
+                format!("{}: {error}", text.cycle_failed)
             };
             command
                 .edit_response(
                     &ctx.http,
-                    serenity::builder::EditInteractionResponse::new().content(text),
+                    serenity::builder::EditInteractionResponse::new().content(response),
                 )
                 .await
                 .map(|_| ())

@@ -6,20 +6,24 @@ use serenity::all::{
 };
 
 use crate::app::AppState;
+use crate::bot::commands::locale_for_guild;
 use crate::database::repositories::add_subscription;
+use crate::i18n::{fill, texts};
 
 pub async fn execute(
     ctx: &Context,
     command: &CommandInteraction,
     state: &Arc<AppState>,
 ) -> serenity::Result<()> {
+    let locale = locale_for_guild(&state.pool, command.guild_id).await;
+    let text = texts(locale);
     if !is_admin(command) {
         return command
             .create_response(
                 &ctx.http,
                 CreateInteractionResponse::Message(
                     CreateInteractionResponseMessage::new()
-                        .content("Perintah ini hanya untuk administrator.")
+                        .content(text.admin_only)
                         .ephemeral(true),
                 ),
             )
@@ -32,7 +36,7 @@ pub async fn execute(
                 &ctx.http,
                 CreateInteractionResponse::Message(
                     CreateInteractionResponseMessage::new()
-                        .content("Perintah ini hanya bisa dipakai di server Discord.")
+                        .content(text.guild_only)
                         .ephemeral(true),
                 ),
             )
@@ -73,18 +77,17 @@ pub async fn execute(
     .await
     {
         Ok(()) => {
+            let categories_display = if category_refs.is_empty() {
+                text.all_categories.to_string()
+            } else {
+                category_refs.join(", ")
+            };
             command
                 .create_response(
                     &ctx.http,
                     CreateInteractionResponse::Message(
-                        CreateInteractionResponseMessage::new().content(format!(
-                            "Berita aktif di channel ini. Kategori: {}",
-                            if category_refs.is_empty() {
-                                "semua".to_string()
-                            } else {
-                                category_refs.join(", ")
-                            }
-                        )),
+                        CreateInteractionResponseMessage::new()
+                            .content(fill(text.subscribed, &[categories_display])),
                     ),
                 )
                 .await
@@ -95,7 +98,7 @@ pub async fn execute(
                     &ctx.http,
                     CreateInteractionResponse::Message(
                         CreateInteractionResponseMessage::new()
-                            .content(format!("Gagal menyimpan pengaturan: {error}")),
+                            .content(format!("{}: {error}", text.save_failed)),
                     ),
                 )
                 .await

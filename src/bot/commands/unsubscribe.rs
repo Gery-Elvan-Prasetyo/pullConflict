@@ -6,20 +6,24 @@ use serenity::all::{
 };
 
 use crate::app::AppState;
+use crate::bot::commands::locale_for_guild;
 use crate::database::repositories::remove_subscription;
+use crate::i18n::texts;
 
 pub async fn execute(
     ctx: &Context,
     command: &CommandInteraction,
     state: &Arc<AppState>,
 ) -> serenity::Result<()> {
+    let locale = locale_for_guild(&state.pool, command.guild_id).await;
+    let text = texts(locale);
     if !is_admin(command) {
         return command
             .create_response(
                 &ctx.http,
                 CreateInteractionResponse::Message(
                     CreateInteractionResponseMessage::new()
-                        .content("Perintah ini hanya untuk administrator.")
+                        .content(text.admin_only)
                         .ephemeral(true),
                 ),
             )
@@ -32,7 +36,7 @@ pub async fn execute(
                 &ctx.http,
                 CreateInteractionResponse::Message(
                     CreateInteractionResponseMessage::new()
-                        .content("Perintah ini hanya bisa dipakai di server Discord.")
+                        .content(text.guild_only)
                         .ephemeral(true),
                 ),
             )
@@ -51,8 +55,7 @@ pub async fn execute(
                 .create_response(
                     &ctx.http,
                     CreateInteractionResponse::Message(
-                        CreateInteractionResponseMessage::new()
-                            .content("Berita dimatikan di channel ini."),
+                        CreateInteractionResponseMessage::new().content(text.unsubscribed),
                     ),
                 )
                 .await
@@ -63,7 +66,7 @@ pub async fn execute(
                     &ctx.http,
                     CreateInteractionResponse::Message(
                         CreateInteractionResponseMessage::new()
-                            .content(format!("Gagal memperbarui pengaturan: {error}")),
+                            .content(format!("{}: {error}", text.update_failed)),
                     ),
                 )
                 .await

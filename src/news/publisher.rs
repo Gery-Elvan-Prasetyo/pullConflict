@@ -1,17 +1,23 @@
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 
-use serenity::builder::{CreateEmbed, CreateEmbedFooter, CreateMessage};
+use serenity::builder::{CreateEmbed, CreateEmbedAuthor, CreateEmbedFooter, CreateMessage};
 use serenity::http::Http;
 use sqlx::{Row, SqlitePool};
 
-use crate::constants::{FOOTER, MAX_EMBED_FIELD, MAX_EMBED_TITLE, PRIMARY_COLOR};
+use crate::constants::{
+    FOOTER, MAX_EMBED_FIELD, MAX_EMBED_TITLE, MAX_MESSAGE_EMBED_CHARS, PRIMARY_COLOR,
+};
 use crate::database::repositories::{
-    ensure_delivery, get_article, mark_delivery_failed, mark_delivery_sent,
+    ensure_delivery, get_article, guild_locale, mark_delivery_failed, mark_delivery_sent,
 };
 use crate::error::{AppError, AppResult};
+use crate::i18n::{Locale, fill, texts};
 use crate::news::model::Article;
 use crate::utils::formatting::{embed_description, format_id, truncate_chars};
+
+const LATEST_META_MAX: usize = 80;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeliveryTarget {
@@ -60,20 +66,21 @@ impl DiscordSender for SerenitySender {
     }
 }
 
-pub fn embed_content(article: &Article) -> EmbedContent {
-    let date = if article.published_at_estimated {
-        format!("Ditemukan {}", format_id(article.discovered_at))
-    } else {
-        article
-            .published_at
-            .map(format_id)
-            .unwrap_or_else(|| format!("Ditemukan {}", format_id(article.discovered_at)))
+pub fn embed_content(article: &Article, locale: Locale) -> EmbedContent {
+    let text = texts(locale);
+    let date = match (article.published_at_estimated, article.published_at) {
+        (false, Some(published_at)) => format_id(published_at, locale),
+        _ => format!(
+            "{} {}",
+            text.embed_found,
+            format_id(article.discovered_at, locale)
+        ),
     };
 
     EmbedContent {
         title: truncate_chars(&article.title, MAX_EMBED_TITLE),
         url: article.canonical_url.clone(),
-        description: embed_description(article),
+        description: embed_description(article, locale),
         color: PRIMARY_COLOR,
         category: article.category.clone(),
         source: article.source_name.clone(),
@@ -82,28 +89,127 @@ pub fn embed_content(article: &Article) -> EmbedContent {
     }
 }
 
-pub fn build_embed(article: &Article) -> CreateEmbed {
-    content_to_embed(&embed_content(article))
+pub fn build_embed(article: &Article, locale: Locale) -> CreateEmbed {
+    content_to_embed(&embed_content(article, locale), locale)
 }
 
-pub fn content_to_embed(content: &EmbedContent) -> CreateEmbed {
+pub fn build_latest_embeds(articles: &[Article], page: i64, locale: Locale) -> Vec<CreateEmbed> {
+    let labels = texts(locale);
+    let total = articles.len();
+    let mut markers: Vec<String> = (0..total)
+        .map(|index| {
+            fill(
+                labels.latest_entry,
+                &[(index + 1).to_string(), total.to_string(), page.to_string()],
+            )
+        })
+        .collect();
+    let mut contents: Vec<EmbedContent> = articles
+        .iter()
+        .map(|article| {
+            let mut content = embed_content(article, locale);
+            content.category = truncate_chars(&content.category, LATEST_META_MAX);
+            content.source = truncate_chars(&content.source, LATEST_META_MAX);
+            content
+        })
+        .collect();
+    fit_latest_embeds(&mut markers, &mut contents, locale);
+    markers
+        .into_iter()
+        .zip(contents)
+        .map(|(marker, content)| {
+            content_to_embed(&content, locale).author(CreateEmbedAuthor::new(marker))
+        })
+        .collect()
+}
+
+fn fit_latest_embeds(markers: &mut Vec<String>, contents: &mut Vec<EmbedContent>, locale: Locale) {
+    let mut used = 0usize;
+    let mut keep = 0usize;
+    for (marker, content) in markers.iter().zip(contents.iter()) {
+        let overhead = latest_overhead(marker, content, locale);
+        if used + overhead > MAX_MESSAGE_EMBED_CHARS {
+            break;
+        }
+        used += overhead;
+        keep += 1;
+    }
+    markers.truncate(keep);
+    contents.truncate(keep);
+    if contents.is_empty() {
+        return;
+    }
+
+    let mut remaining = MAX_MESSAGE_EMBED_CHARS - used;
+    let mut remaining_count = contents.len();
+    for content in contents.iter_mut() {
+        let cap = remaining / remaining_count;
+        if text_units(&content.description) > cap {
+            content.description = truncate_units(&content.description, cap);
+        }
+        remaining = remaining.saturating_sub(text_units(&content.description));
+        remaining_count -= 1;
+    }
+}
+
+fn latest_overhead(marker: &str, content: &EmbedContent, locale: Locale) -> usize {
+    let labels = texts(locale);
+    text_units(marker)
+        + text_units(&content.title)
+        + text_units(labels.embed_category)
+        + text_units(&content.category)
+        + text_units(labels.embed_source)
+        + text_units(&content.source)
+        + text_units(labels.embed_date)
+        + text_units(&content.date)
+        + text_units(&content.footer)
+}
+
+fn text_units(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+fn truncate_units(text: &str, max: usize) -> String {
+    if text_units(text) <= max {
+        return text.to_string();
+    }
+    if max == 0 {
+        return String::new();
+    }
+    let budget = max - 1;
+    let mut output = String::new();
+    let mut used = 0;
+    for character in text.chars() {
+        let units = character.len_utf16();
+        if used + units > budget {
+            break;
+        }
+        output.push(character);
+        used += units;
+    }
+    output.push('…');
+    output
+}
+
+pub fn content_to_embed(content: &EmbedContent, locale: Locale) -> CreateEmbed {
+    let text = texts(locale);
     CreateEmbed::default()
         .title(content.title.clone())
         .url(content.url.clone())
         .description(content.description.clone())
         .color(content.color)
         .field(
-            "Kategori",
+            text.embed_category,
             truncate_chars(&content.category, MAX_EMBED_FIELD),
             true,
         )
         .field(
-            "Sumber",
+            text.embed_source,
             truncate_chars(&content.source, MAX_EMBED_FIELD),
             true,
         )
         .field(
-            "Tanggal",
+            text.embed_date,
             truncate_chars(&content.date, MAX_EMBED_FIELD),
             true,
         )
@@ -119,7 +225,8 @@ pub async fn publish_pending<S: DiscordSender>(
     let stored = get_article(pool, article_id)
         .await?
         .ok_or_else(|| AppError::Data(format!("Artikel ID {article_id} tidak ditemukan.")))?;
-    let embed = build_embed(&stored.to_article());
+    let article = stored.to_article();
+    let mut embeds: HashMap<Locale, CreateEmbed> = HashMap::new();
     let mut sent = 0;
 
     for target in targets {
@@ -134,7 +241,13 @@ pub async fn publish_pending<S: DiscordSender>(
             continue;
         }
 
-        match sender.send_embed(&target.channel_id, &embed).await {
+        let locale = guild_locale(pool, &target.guild_id)
+            .await
+            .unwrap_or(Locale::Id);
+        let embed = embeds
+            .entry(locale)
+            .or_insert_with(|| build_embed(&article, locale));
+        match sender.send_embed(&target.channel_id, embed).await {
             Ok(message_id) => {
                 mark_delivery_sent(pool, delivery_id, &message_id.to_string()).await?;
                 sent += 1;

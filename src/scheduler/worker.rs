@@ -8,10 +8,11 @@ use tokio::task::JoinHandle;
 
 use crate::app::AppState;
 use crate::database::repositories::{
-    RunStats, create_run, finish_run, get_article, insert_article, list_recent, record_feed_result,
-    retryable_deliveries, targets_for_category_all,
+    RunStats, create_run, finish_run, get_article, guild_locale, insert_article, list_recent,
+    record_feed_result, retryable_deliveries, targets_for_category_all,
 };
 use crate::error::{AppError, AppResult};
+use crate::i18n::Locale;
 use crate::news::collector::FeedClient;
 use crate::news::model::{Article, RawArticle};
 use crate::news::parser::parse_feed;
@@ -251,7 +252,10 @@ async fn run_cycle_inner(state: &AppState) -> AppResult<CycleReport> {
                 guild_id: row.guild_id.clone(),
                 channel_id: row.channel_id.clone(),
             };
-            let embed = crate::news::publisher::build_embed(&article);
+            let locale = guild_locale(&state.pool, &row.guild_id)
+                .await
+                .unwrap_or(Locale::Id);
+            let embed = crate::news::publisher::build_embed(&article, locale);
             match sender.send_embed(&target.channel_id, &embed).await {
                 Ok(message_id) => {
                     crate::database::repositories::mark_delivery_sent(

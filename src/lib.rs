@@ -4,6 +4,7 @@ pub mod config;
 pub mod constants;
 pub mod database;
 pub mod error;
+pub mod i18n;
 pub mod news;
 pub mod scheduler;
 pub mod sources;

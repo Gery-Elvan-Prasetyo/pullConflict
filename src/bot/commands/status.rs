@@ -6,13 +6,17 @@ use serenity::all::{
 };
 
 use crate::app::AppState;
+use crate::bot::commands::locale_for_guild;
 use crate::database::repositories::feed_summary;
+use crate::i18n::texts;
 
 pub async fn execute(
     ctx: &Context,
     command: &CommandInteraction,
     state: &Arc<AppState>,
 ) -> serenity::Result<()> {
+    let locale = locale_for_guild(&state.pool, command.guild_id).await;
+    let text = texts(locale);
     if !command
         .member
         .as_ref()
@@ -28,7 +32,7 @@ pub async fn execute(
                 &ctx.http,
                 CreateInteractionResponse::Message(
                     CreateInteractionResponseMessage::new()
-                        .content("Perintah ini hanya untuk administrator.")
+                        .content(text.admin_only)
                         .ephemeral(true),
                 ),
             )
@@ -36,23 +40,30 @@ pub async fn execute(
     }
 
     let summary = feed_summary(&state.pool).await;
-    let text = match summary {
+    let response = match summary {
         Ok(summary) => format!(
-            "**Status pullConflict**\nKoneksi Discord: aktif\nFeed dikonfigurasi: {}\nFeed sehat: {}\nFeed gagal: {}\nArtikel ditemukan: {}\nUptime proses: {:?}",
+            "{}\n{}\n{}: {}\n{}: {}\n{}: {}\n{}: {}\n{}: {:?}",
+            text.status_title,
+            text.discord_connected,
+            text.feeds_configured,
             summary.total,
+            text.feeds_healthy,
             summary.ok,
+            text.feeds_failed,
             summary.failed,
+            text.articles_discovered,
             summary.discovered_count,
+            text.process_uptime,
             state.started_at.elapsed()
         ),
-        Err(error) => format!("Status database gagal dibaca: {error}"),
+        Err(error) => format!("{}: {error}", text.status_failed),
     };
     command
         .create_response(
             &ctx.http,
             CreateInteractionResponse::Message(
                 CreateInteractionResponseMessage::new()
-                    .content(text)
+                    .content(response)
                     .ephemeral(true),
             ),
         )
