@@ -1,3 +1,4 @@
+use std::error::Error as _;
 use std::io;
 
 use thiserror::Error;
@@ -25,3 +26,22 @@ pub enum AppError {
 }
 
 pub type AppResult<T> = Result<T, AppError>;
+
+impl AppError {
+    /// Include the underlying cause chain, since reqwest's top-level message
+    /// ("error sending request for url") hides whether DNS, TCP, TLS, or a
+    /// timeout failed.
+    pub fn detailed(&self) -> String {
+        let mut message = self.to_string();
+        let mut cause = self.source();
+        while let Some(error) = cause {
+            let detail = error.to_string();
+            if !message.contains(&detail) {
+                message.push_str(": ");
+                message.push_str(&detail);
+            }
+            cause = error.source();
+        }
+        message
+    }
+}

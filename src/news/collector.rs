@@ -5,14 +5,25 @@ use reqwest::Client;
 use crate::constants::{MAX_RETRY_ATTEMPTS, USER_AGENT};
 use crate::error::{AppError, AppResult};
 
+const MAX_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
 pub struct FeedClient {
     client: Client,
+}
+
+/// Hosts like dev.to resolve to several edge IPs, and one edge can be
+/// unreachable from a given network. reqwest only tries the next resolved
+/// address after a per-address connect timeout expires, so keep a bounded
+/// connect budget below the overall request timeout.
+pub fn connect_timeout_for(total: Duration) -> Duration {
+    total.min(MAX_CONNECT_TIMEOUT)
 }
 
 impl FeedClient {
     pub fn new(timeout: Duration) -> AppResult<Self> {
         let client = Client::builder()
             .user_agent(USER_AGENT)
+            .connect_timeout(connect_timeout_for(timeout))
             .timeout(timeout)
             .build()?;
         Ok(Self { client })
@@ -28,8 +39,9 @@ impl FeedClient {
                         return Err(error);
                     }
                     tracing::warn!(
-                        "Sumber gagal ({url}), percobaan {attempt}/{}: {error}",
-                        MAX_RETRY_ATTEMPTS
+                        "Sumber gagal ({url}), percobaan {attempt}/{}: {}",
+                        MAX_RETRY_ATTEMPTS,
+                        error.detailed()
                     );
                     tokio::time::sleep(backoff_delay(attempt)).await;
                     last_error = Some(error);

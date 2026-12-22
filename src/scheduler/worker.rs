@@ -168,7 +168,7 @@ async fn run_cycle_inner(state: &AppState) -> AppResult<CycleReport> {
                         source.name
                     );
                 }
-                tracing::warn!("Feed {} gagal: {error}", source.name);
+                tracing::warn!("Feed {} gagal: {}", source.name, error.detailed());
             }
         }
     }
