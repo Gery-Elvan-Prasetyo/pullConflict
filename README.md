@@ -115,6 +115,68 @@ priority = 3
 
 No hardcoded sources.
 
+## Deployment (Alpine Linux / OpenRC, auto-update)
+
+On a small Alpine Linux server, pullConflict can follow `main` on the server:
+a cron job checks GitHub, pulls, builds natively on Alpine (static musl
+binary), installs the new binary, and restarts the OpenRC service. Runtime
+files stay outside the clone and are never touched by updates.
+
+Rust 1.85+ is required (edition 2024); Alpine 3.24 packages Rust 1.96.
+
+```bash
+apk add git rust cargo build-base cmake perl ca-certificates
+addgroup -S pullconflict
+adduser -S -D -H -s /sbin/nologin -G pullconflict pullconflict
+
+mkdir -p /opt/pullconflict/data /opt/pullconflict/config
+chown -R pullconflict:pullconflict /opt/pullconflict
+git clone https://github.com/Gery-Elvan-Prasetyo/pullConflict.git /opt/pullconflict/src
+
+cp /opt/pullconflict/src/.env.example /opt/pullconflict/.env
+chown root:pullconflict /opt/pullconflict/.env
+chmod 640 /opt/pullconflict/.env
+vi /opt/pullconflict/.env   # set DISCORD_TOKEN
+cp /opt/pullconflict/src/config/feeds.toml /opt/pullconflict/config/feeds.toml
+
+cd /opt/pullconflict/src
+CARGO_BUILD_JOBS=2 cargo build --release --locked
+install -m 0755 target/release/pullconflict /opt/pullconflict/pullconflict
+git rev-parse HEAD > /opt/pullconflict/.last-deploy
+
+install -m 0755 deploy/pullconflict.openrc /etc/init.d/pullconflict
+rc-update add pullconflict default
+rc-service pullconflict start
+
+echo '*/5 * * * * /opt/pullconflict/src/deploy/auto-update.sh >> /var/log/pullconflict-update.log 2>&1' >> /etc/crontabs/root
+rc-update add crond default
+rc-service crond restart
+```
+
+The first build takes roughly 20–40 minutes on a Celeron 1005M; later updates
+are incremental. `CARGO_BUILD_JOBS=2` is the default in `auto-update.sh`; add
+swap if the compiler gets killed for running out of memory on 4 GB RAM.
+
+What `deploy/auto-update.sh` does every 5 minutes:
+
+- fetches `origin/main`; exits when there is no new commit;
+- fast-forwards the clone and runs `cargo build --release --locked`;
+- installs the binary atomically, restarts `pullconflict`, checks its status,
+  and rolls back to the previous binary if the new one fails to start;
+- logs to `/var/log/pullconflict-update.log`.
+
+Notes:
+
+- Only commits pushed to `main` are deployed.
+- `.env`, the runtime copy of `config/feeds.toml`, and `data/` are not touched
+  by updates. Add new environment variables to `/opt/pullconflict/.env`.
+- SQLite migrations run automatically when the new binary starts.
+- If the repository is private, give root git credentials (deploy key/token).
+- A failed `git merge --ff-only` (for example after local edits in
+  `/opt/pullconflict/src`) leaves the running bot untouched and is logged.
+- Service logs: `/var/log/pullconflict.log`; update logs:
+  `/var/log/pullconflict-update.log`.
+
 ## Deployment (systemd)
 
 A sample unit is included at `deploy/pullconflict.service`.

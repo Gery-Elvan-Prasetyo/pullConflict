@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+
+name="pullconflict"
+description="pullConflict Discord bot"
+
+command="/opt/pullconflict/pullconflict"
+command_background="yes"
+command_user="pullconflict:pullconflict"
+directory="/opt/pullconflict"
+pidfile="/run/pullconflict.pid"
+output_log="/var/log/pullconflict.log"
+error_log="/var/log/pullconflict.log"
+
+depend() {
+    need net
+}
+
+start_pre() {
+    checkpath --file --mode 0640 --owner "pullconflict:pullconflict" "${output_log}"
+}
